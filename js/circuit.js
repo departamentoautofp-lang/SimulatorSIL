@@ -4,6 +4,9 @@ const PITCH = 48;
 const TYPES = {
   W1:   {name: 'Conector recto', len: 1, wire: true},
   W2:   {name: 'Conector recto (2)', len: 2, wire: true},
+  WL:   {name: 'Conector en ángulo', wire: true, terms: [[0,0],[1,0],[1,1]], body: [[0,0],[1,0],[1,1]]},
+  WT:   {name: 'Conector en T', wire: true, terms: [[0,0],[1,0],[2,0],[1,1]], body: [[0,0],[1,0],[2,0],[1,1]]},
+  WX:   {name: 'Conector en cruz', wire: true, terms: [[0,0],[1,0],[2,0],[1,-1],[1,1]], body: [[0,0],[1,0],[2,0],[1,-1],[1,1]]},
   CABLE:{name: 'Cable de conexión', wire: true},
   R:    {name: 'Resistencia', kind: 'R'},
   LAMP: {name: 'Lámpara', kind: 'LAMP'},
@@ -53,7 +56,7 @@ function rt(id, init) { return RT[id] || (RT[id] = init); }
 
 function compile(board, inst, opt = {}) {
   const uf = unionFind();
-  for (const b of board) if (TYPES[b.t].wire && !b.f) { const g = geom(b); uf.f(k(g.terms[0])); uf.u(k(g.terms[0]), k(g.terms[1])); }
+  for (const b of board) if (TYPES[b.t].wire && !b.f) { const g = geom(b); uf.f(k(g.terms[0])); for (let i = 1; i < g.terms.length; i++) uf.u(k(g.terms[0]), k(g.terms[i])); }
   const src = board.find(b => b.t === 'SRC');
   const idx = {}; let n = 1;
   if (src && !opt.ohm) idx[uf.f(k(geom(src).terms[1]))] = 0;
@@ -105,7 +108,7 @@ function netlist(board, inst) {
   const join = (p, q) => { uf.f(k(p)); uf.u(k(p), k(q)); };
   for (const b of board) {
     const T = TYPES[b.t], g = geom(b);
-    if (T.wire) join(g.terms[0], g.terms[1]);
+    if (T.wire) for (let i = 1; i < g.terms.length; i++) join(g.terms[0], g.terms[i]);
     if (T.kind === 'DMM' && (inst.dmm[T.n].mode === 'ADC' || inst.dmm[T.n].mode === 'AAC')) join(g.terms[0], g.terms[1]);
   }
   const comps = [];
@@ -166,8 +169,18 @@ function matchVariant(ref, comps) {
   }
   return bt(0);
 }
-function checkAssembly(prac, board, inst) {
+/* Regla del banco: un casquillo admite un solo borne de componente; las uniones se hacen con conectores o cables */
+const INSTR = {SRC: 1, DMM: 1, PROBE: 1};
+function socketClash(board) {
+  const cnt = {};
+  for (const b of board) { const T = TYPES[b.t]; if (T.wire || INSTR[T.kind]) continue;
+    for (const p of geom(b).terms) (cnt[k(p)] = cnt[k(p)] || []).push(b); }
+  return Object.values(cnt).filter(l => l.length > 1);
+}
+function checkAssembly(prac, board, inst, opt = {}) {
   const comps = netlist(board, inst);
+  if (!opt.libre) { const cl = socketClash(board);
+    if (cl.length) return {ok: false, clash: cl, msg: `${cl.length === 1 ? 'Hay un casquillo' : `Hay ${cl.length} casquillos`} con dos componentes enchufados (${cl.map(l => l.map(label).join(' + ')).slice(0, 2).join('; ')}). En el banco ELWE cada borne va en su casquillo: únelos con conectores (recto, en ángulo, en T) o con cables.`}; }
   if (!prac.nosrc && !board.some(b => b.t === 'SRC')) return {ok: false, msg: 'Falta conectar la fuente de alimentación.'};
   for (let i = 0; i < prac.refs.length; i++) if (matchVariant(prac.refs[i].c, comps)) return {ok: true, variant: prac.refs[i].name};
   // pistas: piezas que faltan o sobran respecto a la variante más parecida

@@ -19,6 +19,10 @@ const BOARD = (() => {
     const val = s => txt(cx, 24, s, r);
     switch (b.t) {
       case 'W1': case 'W2': return `<rect class="wireblk" x="-7" y="-7" width="${S + 14}" height="14" rx="7"/><path d="M0 0H${S}" stroke="var(--wire)" stroke-width="4" stroke-linecap="round"/>` + studs([[0,0],[S,0]]);
+      case 'WL': case 'WT': case 'WX': { const pts = TYPES[b.t].terms.map(([x, y]) => [x * P, y * P]), c = b.t === 'WL' ? [P, 0] : [P, 0];
+        const arms = pts.filter(q => q[0] !== c[0] || q[1] !== c[1]);
+        return arms.map(q => { const x0 = Math.min(q[0], c[0]) - 7, y0 = Math.min(q[1], c[1]) - 7; return `<rect class="wireblk" x="${x0}" y="${y0}" width="${Math.abs(q[0] - c[0]) + 14}" height="${Math.abs(q[1] - c[1]) + 14}" rx="7"/>`; }).join('') +
+          arms.map(q => `<path d="M${c[0]} ${c[1]}L${q[0]} ${q[1]}" stroke="var(--wire)" stroke-width="4" stroke-linecap="round"/>`).join('') + studs(pts); }
       case 'R': case 'DEC': return body(L) + lead(0, cx - 18) + `<rect x="${cx - 18}" y="-7" width="36" height="14" ${st()}/>` + lead(cx + 18, S) +
         (b.t === 'DEC' ? `<path d="M${cx - 14} 12 L${cx + 16} -14" ${st()}/><path d="M${cx + 16} -14 l-8 1 l5 5z" fill="var(--sym)"/>` : '') + val(b.t === 'DEC' ? 'R2 ' + fmtR(b.v) : fmtR(b.v)) + studs([[0,0],[S,0]]);
       case 'LAMP': { const on = (b._glow || 0); return body(L) + lead(0, cx - 12) + lead(cx + 12, S) +
@@ -89,6 +93,8 @@ const BOARD = (() => {
     let s = `<rect class="panel" x="0" y="0" width="${W}" height="${H}" rx="10"/>`;
     for (let i = 0; i <= COLS; i++) for (let j = 0; j <= ROWS; j++) s += `<circle class="sock" cx="${M + i * P}" cy="${M + j * P}" r="4.2"/>`;
     s += board.filter(b => b.t !== 'CABLE').map(blockSVG).join('') + board.filter(b => b.t === 'CABLE').map(blockSVG).join('');
+    if (app.badges) for (const b of board) { const n = app.badges[b.id]; if (!n) continue; const c = centerOff(b.t, b.r || 0), [x, y] = pos([b.x + c[0], b.y + c[1]]);
+      s += `<g class="badge" pointer-events="none"><circle cx="${x}" cy="${y - 20}" r="10"/><text x="${x}" y="${y - 19.5}" text-anchor="middle" dominant-baseline="middle">${n}</text></g>`; }
     if (drag && drag.ghost) s += blockSVG(drag.ghost);
     if (cableStart && drag && drag.cablePt) { const [a, b] = pos(cableStart), [c, d] = drag.cablePt; s += `<path d="M${a} ${b} L${c} ${d}" stroke="${CABLE_COLORS[cableColor]}" stroke-width="3" stroke-dasharray="6 5"/>`; }
     if (cableStart) { const [a, b] = pos(cableStart); s += `<circle cx="${a}" cy="${b}" r="9" fill="none" stroke="var(--accent)" stroke-width="3"/>`; }
@@ -120,6 +126,7 @@ const BOARD = (() => {
   }
   function placeAt(nb, ptr) { const c = centerOff(nb.t, nb.r || 0); nb.x = Math.round((ptr[0] - M) / P - c[0]); nb.y = Math.round((ptr[1] - M) / P - c[1]); }
   function startNew(t, v, ev) {
+    if (app.locked) return;
     if (TYPES[t].unique && app.board.some(b => b.t === t)) return;
     drag = {isNew: true, ghost: {id: 'ghost', t, v, x: -9, y: -9, r: 0, st: TYPES[t].toggle ? {closed: false} : t === 'POT' ? {pos: 5} : {}}};
     setSel(null); move(ev);
@@ -167,6 +174,7 @@ const BOARD = (() => {
     svg = el; app = a; svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     nextId = 1 + Math.max(0, ...app.board.map(b => +String(b.id).slice(1) || 0));
     svg.addEventListener('pointerdown', ev => {
+      if (app.locked) return;
       const g = ev.target.closest('.block'); const p = toBoard(ev);
       if (cableMode) {
         const n = snap(p); if (!inBounds(n)) return;
@@ -184,7 +192,7 @@ const BOARD = (() => {
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
     window.addEventListener('keydown', ev => {
-      if (ev.target.closest('input,select,textarea')) return;
+      if (ev.target.closest('input,select,textarea') || app.locked) return;
       if (ev.key === 'r' || ev.key === 'R') { if (drag && drag.ghost) { drag.ghost.r = ((drag.ghost.r || 0) + 1) % 4; move(ev.lastPointer || {clientX: lastPtr[0], clientY: lastPtr[1]}); } else rotateSel(); }
       if (ev.key === 'Delete' || ev.key === 'Backspace') deleteSel();
       if (ev.key === 'Escape') { cableStart = null; drag = null; setCableMode(false); render(); }
@@ -194,5 +202,5 @@ const BOARD = (() => {
   }
   let lastPtr = [0, 0];
   function setCableMode(on) { cableMode = on; cableStart = null; app.onCableMode(on); render(); }
-  return {valid, init, render, startNew, rotateSel, deleteSel, setCableMode, get cableMode() { return cableMode; }, get sel() { return sel; }, setSel: id => { setSel(id); render(); }, symbol, W, H};
+  return {valid, init, render, startNew, rotateSel, deleteSel, setCableMode, get cableMode() { return cableMode; }, get sel() { return sel; }, setSel: id => { setSel(id); render(); }, symbol, centerOff, W, H, COLS, ROWS};
 })();

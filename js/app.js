@@ -2,7 +2,8 @@
 const $ = (s, r = document) => r.querySelector(s);
 const QS = new URLSearchParams(location.search);
 const TEACHER = QS.get('profesor') === '1';
-const THEMES = [['aula', 'Aula'], ['lab', 'Laboratorio'], ['taller', 'Banco de taller']];
+const THEMES = [['aula', 'Aula'], ['lab', 'Laboratorio'], ['taller', 'Banco de taller'], ['contraste', 'Alto contraste']];
+const LIBRE = QS.get('libre') === '1';
 document.body.dataset.theme = QS.get('theme') || localStorage.getItem('sil-theme') || 'aula';
 const fmtN = (v, d) => v.toFixed(d).replace('.', ',').replace(/^-(0,0*)$/, '$1');
 
@@ -21,15 +22,17 @@ function newInst(p) {
 }
 /* ---------------- Navegación ---------------- */
 function buildChrome() {
-  $('#themes').innerHTML = THEMES.map(([k, n]) => `<button data-k="${k}" class="${document.body.dataset.theme === k ? 'on' : ''}">${n}</button>`).join('') + (TEACHER ? '<span class="teacher">Modo profesor</span>' : '');
-  $('#themes').onclick = e => { const k = e.target.dataset.k; if (!k) return; document.body.dataset.theme = k; localStorage.setItem('sil-theme', k); buildChrome(); BOARD.render(); };
+  $('#themes').innerHTML = THEMES.map(([k, n]) => `<button data-k="${k}" class="${document.body.dataset.theme === k ? 'on' : ''}">${n}</button>`).join('') +
+    `<button data-x="big" class="${document.documentElement.classList.contains('big') ? 'on' : ''}" title="Letra y controles más grandes">A+</button><button data-x="exam" class="exam-btn">📝 Examen</button>` + (TEACHER ? '<span class="teacher">Modo profesor</span>' : '');
+  $('#themes').onclick = e => { const x = e.target.dataset.x; if (x) { EXTRA.headerBtn(x); return; } const k = e.target.dataset.k; if (!k) return; document.body.dataset.theme = k; localStorage.setItem('sil-theme', k); buildChrome(); BOARD.render(); };
   const cur = APP.prac && APP.prac.code;
   $('#side').innerHTML = GROUPS.map(([g, l]) => `<h4>${g}</h4>` + l.map(c => {
     const p = PRACTICES.find(x => x.code === c);
     return p ? `<a href="#${c}" class="${c === cur ? 'on' : ''}"><span>${c}</span>${p.title}</a>` : `<a class="soon"><span>${c}</span>${SOON[c]}</a>`; }).join('')).join('');
 }
 function route() {
-  const code = decodeURIComponent(location.hash.slice(1)) || PRACTICES[0].code;
+  let code = decodeURIComponent(location.hash.slice(1)) || PRACTICES[0].code;
+  const ex = EXTRA.exam(); if (ex && ex.code !== code) { code = ex.code; history.replaceState(null, '', '#' + code); }
   const p = PRACTICES.find(x => x.code === code) || PRACTICES[0];
   load(p); buildChrome(); window.scrollTo(0, 0);
 }
@@ -51,16 +54,16 @@ function load(p) {
   </div>
   <section class="card bench">
     <div class="bench-h"><div class="card-h">Panel de montaje · coloca los bloques como en el esquema</div>
-      <div class="tools"><button class="btn" id="cableBtn" title="Clic en dos casquillos para tender un cable">🔌 Cable</button><button class="btn" id="rotBtn" title="Tecla R">⟳ Girar</button><button class="btn" id="delBtn" title="Tecla Supr">🗑 Quitar</button><button class="btn" id="clrBtn">Vaciar panel</button><button class="btn primary" id="chkBtn">✔ Comprobar montaje</button></div></div>
+      <div class="tools"><button class="btn" id="cableBtn" title="Clic en dos casquillos para tender un cable">🔌 Cable</button><button class="btn" id="rotBtn" title="Tecla R">⟳ Girar</button><button class="btn" id="delBtn" title="Tecla Supr">🗑 Quitar</button><button class="btn" id="clrBtn">Vaciar panel</button><button class="btn primary noexam" id="chkBtn">✔ Comprobar montaje</button>${TEACHER ? '<button class="btn noexam" id="solBtn" title="Coloca el montaje de referencia en el panel">💡 Ver solución</button>' : ''}</div></div>
     <div class="bench-body">
       <div class="palette" id="palette">
         <h5>Componentes</h5>${parts.map(x => palItem(x.t, x.v)).join('')}
-        <h5>Conexiones</h5>${palItem('W1')}${palItem('W2')}
+        <h5>Conexiones</h5>${palItem('W1')}${palItem('W2')}${palItem('WL')}${palItem('WT')}${palItem('WX')}
         <h5>Instrumentos</h5>${palItem('SRC')}${palItem('DMM1')}${palItem('DMM2')}${palItem('Y1')}${palItem('Y2')}
       </div>
-      <div class="board-wrap"><svg id="board"></svg><div class="props" id="props"></div><div class="assembly" id="asm"></div></div>
+      <div class="board-wrap"><svg id="board" class="bsvg"></svg><div class="props" id="props"></div><div class="assembly" id="asm"></div></div>
     </div>
-    <p class="hint">Arrastra los bloques al panel. Clic en un bloque para seleccionarlo; arrástralo fuera del panel para retirarlo. <b>R</b> gira, <b>Supr</b> quita. Los interruptores y pulsadores se accionan con un clic. Dos piezas quedan unidas cuando comparten casquillo.</p>
+    <p class="hint">Arrastra los bloques al panel. Clic en un bloque para seleccionarlo; arrástralo fuera del panel para retirarlo. <b>R</b> gira, <b>Supr</b> quita. Los interruptores y pulsadores se accionan con un clic. Como en el banco ELWE, cada borne de componente va en su propio casquillo: une los componentes con conectores (recto, en ángulo, en T, en cruz) o con cables.</p>
   </section>
   <div class="inst-row">
     <section class="card"><div class="card-h">Fuente de alimentación</div><div id="srcPanel"></div></section>
@@ -72,7 +75,9 @@ function load(p) {
   <section class="card scope-card"><div class="card-h">Osciloscopio de doble traza</div>
     <div class="scope"><div class="screen"><canvas id="scr" width="560" height="448"></canvas><div class="readout" id="readout"></div></div><div class="knobs" id="knobs"></div></div></section>
   <section class="card" ${p.tables.length ? '' : 'style="display:none"'}><div class="card-h">Tablas de medidas</div><div id="tables"></div>
-    <div class="tbl-actions"><button class="btn primary" id="tblChk">Comprobar valores</button><button class="btn" id="tblClr">Borrar tabla</button><span id="tblMsg"></span></div></section>`;
+    <div class="tbl-actions"><button class="btn primary noexam" id="tblChk">Comprobar valores</button><button class="btn" id="tblClr">Borrar tabla</button><span id="tblMsg" class="noexam"></span></div></section>
+  <section class="card" id="diagCard"></section>
+  <section class="card" id="repCard"></section>`;
   // paleta
   $('#palette').addEventListener('pointerdown', e => { const it = e.target.closest('.pal'); if (!it || it.classList.contains('used')) return; e.preventDefault(); BOARD.setCableMode(false); BOARD.startNew(it.dataset.t, it.dataset.v === undefined ? undefined : parseV(it.dataset.t, it.dataset.v), e); });
   $('#palette').insertAdjacentHTML('beforeend', `<h5>Cables</h5><div class="pal" id="palCable"><svg viewBox="-8 -24 112 48"><path d="M0 0 Q48 30 96 0" stroke="#d22" stroke-width="4" fill="none"/><circle cx="0" cy="0" r="6" fill="#d22"/><circle cx="96" cy="0" r="6" fill="#d22"/></svg><span>Cable de conexión</span></div>`);
@@ -84,12 +89,12 @@ function load(p) {
   $('#esqImg').onclick = () => { $('#lightbox img').src = $('#esqImg').src; $('#lightbox').classList.add('show'); };
   BOARD.init($('#board'), APP);
   renderSrc(); renderDmms(); renderKnobs(); renderTables(saved.ins || []); if (p.clock) renderClock(); if (p.gen) renderMech();
-  recompile(); renderProps();
+  recompile(); renderProps(); EXTRA.afterLoad(p);
 }
 function parseV(t, v) { return ['R', 'C', 'DEC'].includes(t) ? +v : v; }
 function palItem(t, v) {
   const T = TYPES[t], fake = {t, v, r: 0, st: T.toggle ? {closed: false} : t === 'POT' ? {pos: 5} : {}};
-  const vb = t === 'RELAY' || t === 'Q' ? '-24 -24 144 144' : t === 'HALL' || t === 'IND' ? '-56 -24 124 144' : t === 'POT' ? '-8 -26 112 104' : T.len === 1 ? '-30 -26 108 52' : '-8 -30 112 64';
+  const vb = t === 'WL' ? '-12 -26 72 88' : t === 'WT' ? '-10 -26 116 88' : t === 'WX' ? '-10 -56 116 116' : t === 'RELAY' || t === 'Q' ? '-24 -24 144 144' : t === 'HALL' || t === 'IND' ? '-56 -24 124 144' : t === 'POT' ? '-8 -26 112 104' : T.len === 1 ? '-30 -26 108 52' : '-8 -30 112 64';
   const name = fake.v != null && !['DEC'].includes(t) ? label(fake) : T.name;
   return `<div class="pal" data-t="${t}" ${v != null ? `data-v="${v}"` : ''}><svg viewBox="${vb}">${BOARD.symbol(fake)}</svg><span>${name}</span></div>`;
 }
@@ -113,7 +118,8 @@ function renderProps() {
   if ($('#pFault')) $('#pFault').onchange = e => { b.f = e.target.value || undefined; APP.changed('board'); };
 }
 function checkMontaje() {
-  const r = checkAssembly(APP.prac, APP.board, APP.inst), el = $('#asm');
+  const r = checkAssembly(APP.prac, APP.board, APP.inst, {libre: LIBRE}), el = $('#asm');
+  APP.board.forEach(b => delete b._bad); if (r.clash) { r.clash.flat().forEach(b => b._bad = true); BOARD.render(); }
   el.className = 'assembly show ' + (r.ok ? 'ok' : 'ko');
   el.innerHTML = r.ok ? `✔ Montaje correcto: coincide con el esquema${APP.prac.refs.length > 1 ? ` (${r.variant})` : ''}.` : '✘ ' + r.msg;
 }
@@ -135,7 +141,7 @@ function frame(now) {
     const N = Math.round(0.02 / dt); let ipk = 0, fuse = 0;
     const V = i => ENG.vOf(APP.X, i), t0 = performance.now(), M = I.mech;
     let om = 0;
-    if (C.gen) { if (M.on) om = M.rpm / 60 * 2 * Math.PI; else { const d = M.hand - ENG.MECH.theta; om = Math.max(-30, Math.min(30, d / 0.25)); if (Math.abs(d) < 1e-4) om = 0; } }
+    if (C.gen) { if (M.on) om = M.rpm / 60 * 2 * Math.PI; else { const d = M.hand - ENG.MECH.theta; om = Math.max(-40, Math.min(40, d / 0.1)); if (Math.abs(d) < 1e-4) om = 0; } }
     ENG.MECH.omega = om;
     for (let s = 0; s < N; s++) {
       if (C.gen) { ENG.MECH.theta += om * dt; if (!M.on && Math.abs(M.hand - ENG.MECH.theta) < Math.abs(om * dt)) { ENG.MECH.theta = M.hand; ENG.MECH.omega = om = 0; } }
@@ -248,7 +254,7 @@ function drawScope() {
   for (let j = 0; j <= 8; j++) { g.strokeStyle = col(j === 4 ? '--grid-axis' : '--grid'); g.beginPath(); g.moveTo(0, j * dy + .5); g.lineTo(W, j * dy + .5); g.stroke(); }
   g.strokeStyle = col('--grid-axis'); for (let i = 0; i < 50; i++) { g.beginPath(); g.moveTo(i * W / 50, H / 2 - 3); g.lineTo(i * W / 50, H / 2 + 3); g.stroke(); g.beginPath(); g.moveTo(W / 2 - 3, i * H / 40); g.lineTo(W / 2 + 3, i * H / 40); g.stroke(); }
   const ro = `<span style="color:var(--ch1)">CH1 ${String(S.ch[0].vdiv).replace('.', ',')} V/div ${S.ch[0].coup}</span><span style="color:var(--ch2)">CH2 ${String(S.ch[1].vdiv).replace('.', ',')} V/div ${S.ch[1].coup}</span><span>${String(S.tdiv).replace('.', ',')} ms/div</span>`;
-  const R = $('#readout'); if (!SB || !SB.n || !APP.C) { R.innerHTML = ro; return; }
+  const R = $('#readout'); if (!SB || !SB.n || !APP.C) { EXTRA.cursors(g, W, H, S); R.innerHTML = ro; return; }
   const dt = SB.dt, span = S.tdiv * 10 / 1000, ns = Math.min(SB.n, Math.max(2, Math.round(span / dt)));
   const at = (c, j) => SB.c[c][(SB.i - SB.n + j + SB.size * 2) % SB.size]; // j = 0 … SB.n-1 (antiguo → reciente)
   // disparo automático
@@ -272,6 +278,7 @@ function drawScope() {
     // marca de referencia 0 V
     g.fillStyle = g.strokeStyle; const y0 = H / 2 - ch.pos * dy; g.beginPath(); g.moveTo(0, y0 - 6); g.lineTo(9, y0); g.lineTo(0, y0 + 6); g.fill();
   });
+  EXTRA.cursors(g, W, H, S);
   R.innerHTML = ro + `<span style="margin-left:auto">${!APP.C.probes[1] && !APP.C.probes[2] ? 'sin sondas' : trig ? '● TRIG' : '○ AUTO'}</span>`;
 }
 /* ---------------- Cronómetro (PTC / NTC) ---------------- */
@@ -300,12 +307,13 @@ function renderMech() {
     <label>Revoluciones <input type="range" id="mRpm" min="100" max="2000" step="50" value="${M.rpm}"> <b id="mRpmV">${M.rpm} min⁻¹</b></label>
     <div class="scale"><span>bajas</span><span>medias</span><span>altas</span></div>
     <label class="${M.on ? 'dis' : ''}">Girar con la mano (motor parado) <input type="range" id="mHand" min="0" max="360" step="1" value="${Math.round(M.hand * 180 / Math.PI)}" ${M.on ? 'disabled' : ''}></label>
-    <p class="muted small">${hall ? 'Con el motor parado, gira el rotor hasta meter o sacar una pantalla de la barrera.' : 'Con el motor parado, mueve el control despacio: la tensión depende de la velocidad con que giras la rueda.'}</p></div></div>`;
+    ${hall ? '' : `<div class="needle"><svg viewBox="-100 -106 200 118"><path d="M-80 0 A80 80 0 0 1 80 0" class="arc"/>${[-1, -.5, 0, .5, 1].map(f => { const a = f * 1.1; return `<path d="M${76 * Math.sin(a)} ${-76 * Math.cos(a)} L${86 * Math.sin(a)} ${-86 * Math.cos(a)}" class="tick"/>`; }).join('')}<text x="-88" y="10">−</text><text x="0" y="-88" text-anchor="middle">0</text><text x="82" y="10">+</text><path id="ndl" d="M0 0 L0 -74" class="ptr"/><circle r="5" class="hub"/></svg><span class="muted small">Indicador de cero central (sentido de la tensión inducida; escala ${M.on ? 'gruesa' : 'sensible'})</span></div>`}
+    <p class="muted small">${hall ? 'Con el motor parado, gira el rotor hasta meter o sacar una pantalla de la barrera.' : 'Con el motor parado, mueve el control: cuanto más rápido giras la rueda, más tensión se induce. Fíjate en el sentido de la aguja al acercarse y al alejarse cada diente.'}</p></div></div>`;
   $('#mOn').onclick = () => { M.on = !M.on; if (!M.on) M.hand = ENG.MECH.theta; renderMech(); };
   $('#mRpm').oninput = e => { M.rpm = +e.target.value; $('#mRpmV').textContent = M.rpm + ' min⁻¹'; };
   $('#mHand').oninput = e => { const target = +e.target.value * Math.PI / 180; const cur = ((ENG.MECH.theta % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); M.hand = ENG.MECH.theta + (target - cur); };
 }
-function updateMech() { const g = $('#rotG'); if (g) g.setAttribute('transform', `rotate(${ENG.MECH.theta * 180 / Math.PI})`); }
+function updateMech() { const g = $('#rotG'); if (g) g.setAttribute('transform', `rotate(${ENG.MECH.theta * 180 / Math.PI})`); EXTRA.needle(); }
 /* ---------------- Tablas ---------------- */
 function renderTables(saved) {
   let n = 0;
@@ -320,10 +328,10 @@ function lamp51() { // valores esperados 5.1 con el modelo de la lámpara (amper
   const I = U.map(u => { let R = L.rc; for (let i = 0; i < 200; i++) { const i_ = u / (R + 1); R = ENG.lampR(L, i_ * i_ * R); } return u / (R + 1); });
   return [null, [null, ...I.map(i => i * 1000)], [null, ...U.map((u, j) => u / I[j])]];
 }
-function checkTables() {
+function checkTables(quiet) {
   const p = APP.prac; let ok = 0, n = 0;
   const exp = p.exp === 'lamp51' ? [lamp51()] : p.exp;
-  if (!exp) { $('#tblMsg').textContent = 'Esta tabla depende del tiempo y del calentamiento: no tiene corrección automática.'; return; }
+  if (!exp) { if (!quiet) $('#tblMsg').textContent = 'Esta tabla depende del tiempo y del calentamiento: no tiene corrección automática.'; return null; }
   const tol = p.tol || 0.10;
   document.querySelectorAll('.meas input').forEach(inp => {
     inp.className = '';
@@ -340,6 +348,7 @@ function checkTables() {
     else if (e.abs) good = !isNaN(v) && Math.abs(v) >= e.abs[0] && Math.abs(v) <= e.abs[1];
     inp.className = good ? 'good' : 'bad'; if (good) ok++;
   });
+  if (quiet) return {ok, n, tol};
   $('#tblMsg').textContent = n ? `${ok} de ${n} valores dentro de tolerancia (±${Math.round(tol * 100)} %).` : 'Escribe primero los valores medidos.';
 }
 /* ---------------- Arranque ---------------- */
