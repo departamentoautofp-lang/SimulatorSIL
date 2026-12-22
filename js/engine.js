@@ -90,7 +90,7 @@ const ENG = (() => {
   // Un paso (transitorio si dt>0; continua si dt=0). x0 = solución anterior (Float64Array tamaño n-1)
   function step(C, t, dt, x0, ctx = {}, depth = 0) {
     const r = core(C, t, dt, x0, ctx);
-    if (r.ok || !(dt > 0) || depth > 1) { if (r.ok) STATS.ok++; else STATS.fail++; return r.x; }
+    if (r.ok || !(dt > 0) || depth > 1) { if (r.ok) STATS.ok++; else STATS.fail++; return r.ok || !x0 || !(dt > 0) ? r.x : x0; } // sin convergencia: se mantiene la solución anterior
     // sin convergencia: se repite el paso en 4 subpasos
     const keep = C.els.filter(e => e.st && e.k !== 'Q' && e.k !== 'D').map(e => [e.st, Object.assign({}, e.st)]);
     let x = x0, h = dt / 4;

@@ -18,7 +18,7 @@ function newInst(p) {
   return {src: {on: false, ac: p.src === 'ac', v: p.v0 != null ? p.v0 : 0, vac: 12, rint: ENG.SRC_RINT, lim: false},
     dmm: {1: {mode: 'OFF', fuse: true}, 2: {mode: 'OFF', fuse: true}},
     scope: {ch: [{vdiv: 5, coup: 'DC', pos: 0, on: true}, {vdiv: 5, coup: 'DC', pos: 0, on: true}], tdiv: 5, trig: 0, slope: 1, run: true},
-    clock: {run: false, t: 0, speed: 1}, mech: {on: false, rpm: 600, hand: 0}};
+    clock: {run: false, t: 0, speed: 1}, mech: {on: false, rpm: 900, hand: 0}};
 }
 /* ---------------- Navegación ---------------- */
 function buildChrome() {
@@ -304,7 +304,7 @@ function renderMech() {
     : `<path d="M78 -12 h30 v24 h-30z" fill="var(--accent)" opacity=".85"/><text x="94" y="32" text-anchor="middle" class="mt">estátor</text>`;
   $('#mech').innerHTML = `<div class="mech"><svg viewBox="-110 -100 240 200" class="rotor"><circle r="${hall ? 46 : 40}" fill="var(--side-bg)" stroke="var(--muted)"/><g id="rotG">${rot}</g><circle r="8" fill="var(--muted)"/>${stator}</svg>
     <div class="mech-c"><button class="toggle ${M.on ? 'on' : ''}" id="mOn">Motor ${M.on ? 'ON' : 'OFF'}</button>
-    <label>Revoluciones <input type="range" id="mRpm" min="100" max="2000" step="50" value="${M.rpm}"> <b id="mRpmV">${M.rpm} min⁻¹</b></label>
+    <label>Revoluciones <input type="range" id="mRpm" min="600" max="2000" step="50" value="${M.rpm}"> <b id="mRpmV">${M.rpm} min⁻¹</b></label>
     <div class="scale"><span>bajas</span><span>medias</span><span>altas</span></div>
     <label class="${M.on ? 'dis' : ''}">Girar con la mano (motor parado) <input type="range" id="mHand" min="0" max="360" step="1" value="${Math.round(M.hand * 180 / Math.PI)}" ${M.on ? 'disabled' : ''}></label>
     ${hall ? '' : `<div class="needle"><svg viewBox="-100 -106 200 118"><path d="M-80 0 A80 80 0 0 1 80 0" class="arc"/>${[-1, -.5, 0, .5, 1].map(f => { const a = f * 1.1; return `<path d="M${76 * Math.sin(a)} ${-76 * Math.cos(a)} L${86 * Math.sin(a)} ${-86 * Math.cos(a)}" class="tick"/>`; }).join('')}<text x="-88" y="10">−</text><text x="0" y="-88" text-anchor="middle">0</text><text x="82" y="10">+</text><path id="ndl" d="M0 0 L0 -74" class="ptr"/><circle r="5" class="hub"/></svg><span class="muted small">Indicador de cero central (sentido de la tensión inducida; escala ${M.on ? 'gruesa' : 'sensible'})</span></div>`}
